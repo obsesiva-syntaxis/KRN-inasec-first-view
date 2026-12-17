@@ -1,0 +1,585 @@
+<!doctype html><html lang="es"><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Control PCC Inasec</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Concepto: sala de control de planta. Superficies planas, datos en monoespaciada, estado codificado con forma y texto.
+   Tokens: color (fondo, superficie, tinta, acento azul cobalto, bueno/alerta/malo) · tipo (display, cuerpo, datos). */
+:root{
+  --bg:#F1F3F8; --surface:#FFFFFF; --surface2:#E6EAF2; --ink:#111827; --muted:#556077; --line:#D5DAE5;
+  --accent:#2459D8; --accent-ink:#FFFFFF; --accent-soft:#DEE7FB;
+  --good:#1B7A4B; --good-bg:#DDF1E6; --warn:#945C00; --warn-bg:#FAEACB; --bad:#B8322A; --bad-bg:#F9DDDA;
+  --display:'Space Grotesk',system-ui,sans-serif; --body:'Inter',system-ui,sans-serif; --mono:'JetBrains Mono',ui-monospace,Menlo,monospace;
+  --r:6px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0F131C; --surface:#171D29; --surface2:#212A3B; --ink:#E6EBF5; --muted:#98A3BA; --line:#2D3648;
+  --accent:#7EA6FF; --accent-ink:#0A1330; --accent-soft:#1B2B52;
+  --good:#55C98E; --good-bg:#14321F; --warn:#E3B457; --warn-bg:#3A2D10; --bad:#F27F74; --bad-bg:#3F1B18; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0F131C; --surface:#171D29; --surface2:#212A3B; --ink:#E6EBF5; --muted:#98A3BA; --line:#2D3648;
+  --accent:#7EA6FF; --accent-ink:#0A1330; --accent-soft:#1B2B52;
+  --good:#55C98E; --good-bg:#14321F; --warn:#E3B457; --warn-bg:#3A2D10; --bad:#F27F74; --bad-bg:#3F1B18; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.5;
+  padding-block:20px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1120px;margin:0 auto}
+h1,h2,h3{font-family:var(--display);margin:0;text-wrap:balance;letter-spacing:-.01em}
+h1{font-size:28px;line-height:1.1}
+h2{font-size:17px}
+h3{font-size:14px}
+p{margin:0}
+.mono{font-family:var(--mono)}
+.eyebrow{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.muted{color:var(--muted)}
+
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;justify-content:space-between;align-items:flex-end;margin-bottom:16px}
+.top-r{display:flex;flex-wrap:wrap;gap:10px;align-items:center;color:var(--muted);font-size:13px}
+.sim{background:var(--warn-bg);color:var(--warn)}
+
+.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:18px}
+.tab{appearance:none;background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:10px 14px;font:500 14px var(--body);color:var(--muted);cursor:pointer;white-space:nowrap;display:flex;gap:8px;align-items:center}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.tab:focus-visible,.btn:focus-visible,.pickb:focus-visible,.pcc-card .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.badge{font:600 11px var(--mono);background:var(--bad);color:#fff;border-radius:10px;padding:1px 7px}
+:root[data-theme="dark"] .badge{color:#1b0a08}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .badge{color:#1b0a08}}
+
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;min-width:0}
+.card-h{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center;margin-bottom:12px}
+.stack{display:grid;gap:16px}
+.row2{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}
+@media(max-width:820px){.row2{grid-template-columns:minmax(0,1fr)}}
+
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.kpi .l{font-size:12px;color:var(--muted)}
+.kpi .v{font:600 30px/1.15 var(--display);font-variant-numeric:tabular-nums;margin:2px 0}
+.kpi .s{font-size:12px;color:var(--muted)}
+
+.pills-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.pcc-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.pcc-card .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pcc-card .nm{font:600 15px/1.25 var(--display);text-wrap:balance}
+.pcc-card .meta{font-size:12px;color:var(--muted);margin-top:auto}
+.tag{font:500 11px var(--mono);color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:1px 6px}
+
+.pill{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:4px;font:600 12px var(--body);white-space:nowrap}
+.pill.good{background:var(--good-bg);color:var(--good)}
+.pill.bad{background:var(--bad-bg);color:var(--bad)}
+.pill.warn{background:var(--warn-bg);color:var(--warn)}
+.pill.wait{background:var(--surface2);color:var(--muted)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:none}
+.dot.good{background:var(--good)}.dot.bad{background:var(--bad)}.dot.warn{background:var(--warn)}.dot.wait{background:transparent;border:2px solid var(--muted)}
+
+.btn{appearance:none;display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:var(--r);font:500 13px var(--body);cursor:pointer}
+.btn:hover{background:var(--surface2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.sm{min-height:32px;padding:0 10px;font-size:12px}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+svg.chart{width:100%;height:auto;display:block}
+svg text{font-family:var(--mono);font-size:11px;fill:var(--muted)}
+
+.dev-mini{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.dev-mini li{display:grid;gap:4px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.dev-mini li:last-child{border-bottom:0;padding-bottom:0}
+.empty{color:var(--muted);padding:8px 0}
+
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:14px}
+.tile{border:1px solid var(--line);border-radius:var(--r);padding:12px;background:var(--surface)}
+.tile .t{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12px;color:var(--muted)}
+.tile .val{font:500 26px/1.2 var(--mono);font-variant-numeric:tabular-nums}
+.tile .val small{font-size:12px;color:var(--muted);margin-left:4px}
+.tile .ref{font-size:11px;color:var(--muted);font-family:var(--mono)}
+.alerts ul{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.alerts li{display:flex;gap:10px;align-items:baseline;font-size:13px}
+.alerts time{font:12px var(--mono);color:var(--muted);flex:none}
+.note{font-size:12px;color:var(--muted);max-width:75ch;margin-bottom:12px}
+
+.reg{display:grid;grid-template-columns:230px minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:780px){.reg{grid-template-columns:minmax(0,1fr)}}
+.picks{display:grid;gap:6px}
+@media(max-width:780px){.picks{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+.pickb{appearance:none;text-align:left;display:grid;grid-template-columns:auto 1fr auto;gap:2px 10px;align-items:center;padding:10px 12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);color:var(--ink);font:500 13px var(--body);cursor:pointer}
+.pickb .mono{font-size:11px;color:var(--muted);grid-column:1/-1}
+.pickb:hover{background:var(--surface2)}
+.pickb.on{border-color:var(--accent);background:var(--accent-soft)}
+.info{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:4px 14px;margin:0 0 16px;padding:12px;background:var(--surface2);border-radius:var(--r);font-size:13px}
+.info dt{color:var(--muted)}
+.info dd{margin:0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:16px}
+.f{display:grid;gap:4px;font-size:13px;min-width:0}
+.f>span{color:var(--muted);font-size:12px}
+input[type=text],input[type=number],select,textarea{width:100%;min-height:40px;padding:8px 10px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg);color:var(--ink);font:14px var(--body)}
+textarea{min-height:72px;resize:vertical}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+fieldset{border:0;padding:0;margin:0}
+.chk{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.chk legend{float:left;width:min(100%,520px);padding:0;font-size:14px}
+.chk .seg{margin-left:auto}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.seg label{position:relative;display:block}
+.seg input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.seg span{display:block;min-width:104px;padding:8px 14px;text-align:center;font-weight:500;background:var(--surface);color:var(--muted)}
+.seg label+label span{border-left:1px solid var(--line)}
+.seg .g input:checked+span{background:var(--good-bg);color:var(--good)}
+.seg .b input:checked+span{background:var(--bad-bg);color:var(--bad)}
+.seg input:focus-visible+span{outline:2px solid var(--accent);outline-offset:-2px}
+.inline{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
+.cuadre{padding:10px 12px;border-radius:var(--r);background:var(--surface2);font:13px var(--mono);margin:8px 0 12px}
+.cuadre.ok{background:var(--good-bg);color:var(--good)}.cuadre.no{background:var(--bad-bg);color:var(--bad)}
+.submit{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding-top:14px;border-top:1px solid var(--line)}
+
+.devs{display:grid;gap:12px}
+.dev{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:grid;gap:8px;min-width:0}
+.dev .hd{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+.dev .fix{background:var(--surface2);border-radius:var(--r);padding:8px 10px;font-size:13px}
+.dev .close{display:grid;gap:8px}
+
+.tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font:500 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:10px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:0}
+td.nw{white-space:nowrap}
+.filters{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:12px}
+.filters .f{min-width:160px}
+footer{margin-top:28px;padding-top:14px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:10px 20px;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted)}
+
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:min(560px,calc(100vw - 32px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:var(--r);font-size:13px;box-shadow:0 6px 24px rgba(0,0,0,.25);opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <p class="eyebrow">Inasec · Secado spray</p>
+      <h1>Control de PCC </h1>
+    </div>
+    <div class="top-r">
+      <span class="pill sim">Datos simulados</span>
+      <time id="clock"></time>
+    </div>
+  </header>
+
+  <nav class="tabs" role="tablist" aria-label="Secciones">
+    <button class="tab" role="tab" id="t-panel" data-act="goto" data-view="panel">Panel</button>
+    <button class="tab" role="tab" id="t-registrar" data-act="goto" data-view="registrar">Registrar control</button>
+    <button class="tab" role="tab" id="t-desviaciones" data-act="goto" data-view="desviaciones">Desviaciones <span class="badge" id="b-dev" hidden></span></button>
+    <button class="tab" role="tab" id="t-historial" data-act="goto" data-view="historial">Historial</button>
+  </nav>
+
+  <main>
+    <section id="v-panel" role="tabpanel" aria-labelledby="t-panel"></section>
+    <section id="v-registrar" role="tabpanel" aria-labelledby="t-registrar" hidden></section>
+    <section id="v-desviaciones" role="tabpanel" aria-labelledby="t-desviaciones" hidden></section>
+    <section id="v-historial" role="tabpanel" aria-labelledby="t-historial" hidden></section>
+  </main>
+
+  <footer>
+    <span>PCC, límites críticos, medidas de control y acciones correctivas tomados del Diagrama de Flujo y PCC de Inasec. Rangos de sensores y registros históricos son de ejemplo.</span>
+    <button class="btn sm" id="reset" data-act="reset">Restablecer datos de ejemplo</button>
+  </footer>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+'use strict';
+
+/* ---------- Definiciones (fuente: Diagrama de Flujo y PCC de Inasec) ---------- */
+var PCCS={
+ 1:{short:'Estanques',name:'Limpieza de estanques de alimentación',tipo:'Calidad',reg:'R-INS-02-1',regName:'Registro de limpieza secador',
+    hazard:'Restos de producto anterior o de sanitizante en el estanque de alimentación.',
+    lcc:'Ausencia de restos de producto anterior y de sanitizante.',measure:'Ausencia de olor en el estanque de alimentación, cada vez que se lava.',
+    freq:'Cada vez que se lava',fix:'Volver a lavar.',relavar:true,conduct:true,
+    checks:[['prod','Sin restos de producto anterior (ausencia de olor)','Sin restos de producto anterior'],['san','Sin restos de sanitizante (ausencia de olor)','Sin restos de sanitizante']]},
+ 2:{short:'Líneas',name:'Limpieza de líneas de alimentación',tipo:'Calidad',reg:'R-INS-02-1',regName:'Registro de limpieza secador',
+    hazard:'Restos de producto anterior o de sanitizante en la línea de alimentación.',
+    lcc:'Ausencia de restos de producto anterior y de sanitizante.',measure:'Ausencia de olor en la línea de alimentación, cada vez que se lava.',
+    freq:'Cada vez que se lava',fix:'Volver a lavar.',relavar:true,conduct:true,
+    checks:[['prod','Sin restos de producto anterior (ausencia de olor)','Sin restos de producto anterior'],['san','Sin restos de sanitizante (ausencia de olor)','Sin restos de sanitizante']]},
+ 3:{short:'Pesaje y cierre',name:'Pesaje y cierre de envases',tipo:'Inocuidad',reg:'R-INS-20-1',regName:'Registro de materiales de envases PCC3',
+    hazard:'Presencia de cuerpos extraños.',lcc:'Ausencia de cuerpos extraños.',
+    measure:'Revisión del material de envasado (entrada, salida, consumo), de la aguja de costura y del tamiz, cada vez que se envasa.',
+    freq:'Cada vez que se envasa',fix:'Tamizar el producto.',cuadre:true,
+    checks:[['ut','Utensilios y materiales ingresados a la sala de envasado revisados','Utensilios revisados'],['agu','Aguja de costura en buen estado, sin fragmentos','Aguja íntegra'],['tam','Tamiz en buen estado','Tamiz en buen estado']]},
+ 4:{short:'Mezcla',name:'Mezcla',tipo:'Inocuidad',reg:'R-INS-29-01',regName:'Ficha de mezcla',
+    hazard:'Presencia de cuerpos extraños.',lcc:'Ausencia de cuerpos extraños.',
+    measure:'Revisión de los envases de materia prima al vaciar hacia el estanque.',
+    freq:'En cada mezcla',fix:'Detener la mezcla e informar al Gerente de operaciones para comunicarse con el cliente.',
+    checks:[['env','Envases de materia prima revisados al vaciar, sin cuerpos extraños','Envases sin cuerpos extraños']]},
+ 5:{short:'Alérgenos',name:'Limpieza post producción de alérgenos',tipo:'Inocuidad',reg:'R-INS-49',regName:'Registro de tórulas de alérgenos PCC5',
+    hazard:'Contaminación cruzada con restos de producto anterior con alérgeno.',lcc:'Ausencia de alérgeno.',
+    measure:'Torulado de superficies después de la limpieza.',
+    freq:'Después de cada limpieza post producción',fix:'Volver a lavar y torular.',relavar:true,
+    swabs:['Estanque de alimentación','Líneas de alimentación','Zona de envasado']}
+};
+var CLIENTES=['Nuvits','Alimtech','Induproma','Otro cliente'];
+var CLOSE={1:'Se volvió a lavar el estanque. Sin olor en el nuevo control.',2:'Se volvió a lavar la línea. Sin olor en el nuevo control.',3:'Se tamizó el producto del lote afectado y se recontaron los envases.',4:'Mezcla detenida. Se informó al Gerente de operaciones, quien contactó al cliente.',5:'Se volvió a lavar y torular. Resultado negativo.'};
+var COND_REF=150;
+var KEY='inasec-pcc-mvp-v1';
+
+/* ---------- Utilidades ---------- */
+function $(s,r){return (r||document).querySelector(s)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function pad(n){return String(n).padStart(2,'0')}
+function dayKey(ts){var d=new Date(ts);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function fmtDT(ts){return new Date(ts).toLocaleString('es-CL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}
+function fmtHM(ts){return new Date(ts).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}
+function fmtN(v,d){return v.toLocaleString('es-CL',{minimumFractionDigits:d,maximumFractionDigits:d})}
+function dur(min){min=Math.round(min);if(min<60)return min+' min';var h=Math.floor(min/60);return h+' h '+(min%60)+' min'}
+function ago(ts){var m=(Date.now()-ts)/60000;if(m<60)return 'hace '+Math.max(1,Math.round(m))+' min';if(m<1440)return 'hace '+Math.round(m/60)+' h';return 'hace '+Math.round(m/1440)+' d'}
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function toast(msg,ms){var t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(function(){t.classList.remove('on')},ms||3500)}
+
+/* ---------- Estado y datos de ejemplo ---------- */
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function load(){try{var v=JSON.parse(localStorage.getItem(KEY));return v&&v.recs&&v.devs?v:null}catch(e){return null}}
+
+function seed(){
+  var rnd=mulberry32(11),recs=[],devs=[],rid=1,did=1,now=Date.now();
+  function add(ts,pcc,o){
+    if(ts>now)return;
+    var fails=o.fails||[];
+    var r={id:rid++,ts:ts,pcc:pcc,lote:o.lote,cliente:o.cliente,resp:o.resp,ok:!fails.length,fails:fails,detail:o.detail||[],devId:null};
+    if(fails.length){
+      var d={id:did++,pcc:pcc,ts:ts,recId:r.id,desc:fails.join(' · '),fix:PCCS[pcc].fix,estado:'abierta',closeTs:null,closeNote:''};
+      if(!o.open){d.estado='cerrada';d.closeTs=Math.min(now,ts+(25+Math.floor(rnd()*80))*60000);d.closeNote=CLOSE[pcc]}
+      r.devId=d.id;devs.push(d);
+    }
+    recs.push(r);
+  }
+  for(var back=13;back>=0;back--){
+    var day=new Date();day.setHours(0,0,0,0);day.setDate(day.getDate()-back);
+    if(day.getDay()===0&&back>0)continue;
+    var ymd=String(day.getFullYear()).slice(2)+pad(day.getMonth()+1)+pad(day.getDate());
+    var runs=back===0?1:1+(rnd()<0.5?1:0);
+    for(var k=0;k<runs;k++){
+      var cliente=CLIENTES[Math.floor(rnd()*3)],lote='L-'+ymd+'-'+pad(k+1),resp='Jefe de turno '+(1+Math.floor(rnd()*2));
+      var t0=day.getTime()+(7+k*5)*3600000+Math.floor(rnd()*40)*60000;
+      var base={lote:lote,cliente:cliente,resp:resp};
+      var cond=function(){return 'Conductividad de enjuague '+(48+Math.floor(rnd()*60))+' µS/cm'};
+      var okClean=['Sin restos de producto anterior','Sin restos de sanitizante'];
+      var f1=(back===9&&k===0)?['Sin restos de sanitizante (ausencia de olor): no conforme']:[];
+      add(t0,1,Object.assign({},base,{fails:f1,detail:f1.length?[]:okClean.concat(cond())}));
+      add(t0+9*60000,2,Object.assign({},base,{detail:okClean.concat(cond())}));
+      if(back===0)continue;
+      if(rnd()<0.4){
+        var f4=(back===3&&k===0)?['Envases de materia prima revisados al vaciar, sin cuerpos extraños: no conforme']:[];
+        add(t0-50*60000,4,Object.assign({},base,{fails:f4,detail:f4.length?[]:['Envases sin cuerpos extraños']}));
+      }
+      var ing=40+Math.floor(rnd()*20),ret=Math.floor(rnd()*3),f3=[],d3;
+      if(back===1&&k===0){f3=['Cuadre de envases no coincide: ingresaron '+ing+', consumidos '+(ing-ret-2)+', retirados '+ret+' (diferencia +2)']}
+      d3=f3.length?['Utensilios revisados','Aguja íntegra','Tamiz en buen estado']:['Cuadre de envases: '+ing+' = '+(ing-ret)+' + '+ret,'Utensilios revisados','Aguja íntegra','Tamiz en buen estado'];
+      add(t0+6*3600000,3,Object.assign({},base,{fails:f3,detail:d3,open:back===1&&k===0}));
+      if(rnd()<0.3||(back===5&&k===0)){
+        var f5=(back===5&&k===0)?['Tórula positiva a alérgeno: Zona de envasado']:[];
+        add(t0+7*3600000,5,Object.assign({},base,{fails:f5,detail:f5.length?['Tórulas negativas: 2 de 3']:['Tórulas negativas: 3 de 3']}));
+      }
+    }
+  }
+  return {recs:recs,devs:devs,resp:'Jefe de turno 1'};
+}
+
+var S=load()||seed();
+var UI={view:'panel',pcc:1,devFilter:'abierta',hFilterPcc:'',hFilterRes:''};
+
+/* ---------- Estado de cada PCC ---------- */
+function statusOf(n){
+  var today=dayKey(Date.now());
+  var open=S.devs.filter(function(d){return d.pcc===n&&d.estado==='abierta'})[0];
+  var all=S.recs.filter(function(r){return r.pcc===n}).sort(function(a,b){return b.ts-a.ts});
+  var td=all.filter(function(r){return dayKey(r.ts)===today});
+  if(open)return {k:'bad',label:'Desviación abierta',last:all[0],open:open};
+  if(td[0]&&td[0].ok)return {k:'good',label:'Conforme hoy',last:td[0]};
+  if(td[0]&&!td[0].ok)return {k:'warn',label:'Re-control pendiente',last:td[0]};
+  return {k:'wait',label:'Sin registro hoy',last:all[0]};
+}
+var ICON={good:'●',bad:'▲',warn:'◆',wait:'○'};
+function pill(k,label){return '<span class="pill '+k+'"><span aria-hidden="true">'+ICON[k]+'</span>'+esc(label)+'</span>'}
+function lastTxt(s){if(!s.last)return 'Sin registros';var same=dayKey(s.last.ts)===dayKey(Date.now());return 'Último control: '+(same?'hoy '+fmtHM(s.last.ts):fmtDT(s.last.ts))}
+
+/* ---------- Gráfico de cumplimiento ---------- */
+function chartHTML(){
+  var days=[],i;
+  for(i=13;i>=0;i--){var d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-i);days.push({k:dayKey(d.getTime()),n:d.getDate(),ok:0,bad:0,today:i===0})}
+  var idx={};days.forEach(function(d,j){idx[d.k]=j});
+  S.recs.forEach(function(r){var j=idx[dayKey(r.ts)];if(j!=null){if(r.ok)days[j].ok++;else days[j].bad++}});
+  var mx=Math.max.apply(null,[1].concat(days.map(function(d){return d.ok+d.bad})));
+  var step=mx<=6?1:mx<=12?2:5,top=Math.ceil(mx/step)*step;
+  var W=640,H=210,l=30,r=6,t=10,b=26,pw=W-l-r,ph=H-t-b,bw=pw/days.length,bar=bw*0.6,g='';
+  for(var v=0;v<=top;v+=step){var y=t+ph-(v/top)*ph;g+='<line x1="'+l+'" x2="'+(W-r)+'" y1="'+y+'" y2="'+y+'" stroke="var(--line)" stroke-width="1"/><text x="'+(l-6)+'" y="'+(y+4)+'" text-anchor="end">'+v+'</text>'}
+  days.forEach(function(d,j){
+    var x=l+j*bw+(bw-bar)/2,hOk=d.ok/top*ph,hBad=d.bad/top*ph,yOk=t+ph-hOk;
+    if(hOk)g+='<rect x="'+x+'" y="'+yOk+'" width="'+bar+'" height="'+hOk+'" fill="var(--good)"/>';
+    if(hBad)g+='<rect x="'+x+'" y="'+(yOk-hBad)+'" width="'+bar+'" height="'+hBad+'" fill="var(--bad)"/>';
+    g+='<text x="'+(x+bar/2)+'" y="'+(H-8)+'" text-anchor="middle"'+(d.today?' style="fill:var(--ink);font-weight:500"':'')+'>'+d.n+'</text>';
+  });
+  var tot=days.reduce(function(a,d){return a+d.ok+d.bad},0);
+  return '<svg class="chart" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Controles por día en los últimos 14 días: '+tot+' en total">'+g+'</svg>';
+}
+
+/* ---------- Sensores simulados (referenciales, no son PCC) ---------- */
+var SENS=[
+ {k:'tin',n:'T° entrada de aire',u:'°C',lo:175,hi:195,d:1,low:'T° de entrada baja.',high:'T° de entrada alta.'},
+ {k:'tout',n:'T° salida de aire',u:'°C',lo:78,hi:92,d:1,low:'T° de salida baja: el polvo podría salir más húmedo.',high:'T° de salida alta: posible sobresecado y mayor gasto de gas.'},
+ {k:'feed',n:'Caudal de alimentación',u:'L/h',lo:180,hi:260,d:0,low:'Caudal de alimentación bajo.',high:'Caudal de alimentación alto.'},
+ {k:'dp',n:'Presión diferencial ciclón',u:'mbar',lo:6,hi:18,d:1,low:'Presión diferencial baja.',high:'Presión diferencial alta: posible obstrucción del ciclón.'}
+];
+var SIM={t:0,offset:0,target:0,clog:false,drift:0,paused:false,hist:{tin:[],tout:[],feed:[],dp:[]},alerts:[],out:{}};
+function gauss(){var u=0,v=0;while(!u)u=Math.random();while(!v)v=Math.random();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)}
+function step(){
+  var s=SIM;s.t++;
+  s.offset+=(s.target-s.offset)*0.12;
+  s.drift=s.clog?Math.min(12,s.drift+0.22):Math.max(0,s.drift-0.5);
+  var feed=220+16*Math.sin(s.t/22)+gauss()*2.5;
+  var tin=185+3*Math.sin(s.t/37)+gauss()*0.7;
+  var tout=85+0.35*(tin-185)-0.1*(feed-220)+s.offset+gauss()*0.35;
+  var dp=11+s.drift+gauss()*0.3;
+  var v={tin:tin,tout:tout,feed:feed,dp:dp};
+  SENS.forEach(function(x){var h=s.hist[x.k];h.push(v[x.k]);if(h.length>60)h.shift()});
+  return v;
+}
+function sensState(x,v){return v<x.lo?'low':v>x.hi?'high':'ok'}
+function spark(x){
+  var h=SIM.hist[x.k],W=170,H=44,mn=Math.min.apply(null,h.concat(x.lo)),mx=Math.max.apply(null,h.concat(x.hi)),pd=(mx-mn)*0.1||1,a=mn-pd,b=mx+pd;
+  function Y(v){return H-((v-a)/(b-a))*H}
+  var n=Math.max(h.length-1,1),pts=h.map(function(v,i){return (i*W/n).toFixed(1)+','+Y(v).toFixed(1)}).join(' ');
+  var last=h[h.length-1],bad=sensState(x,last)!=='ok',col=bad?'var(--bad)':'var(--accent)';
+  return '<svg viewBox="0 0 '+W+' '+H+'" width="100%" height="44" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="'+Y(x.hi)+'" width="'+W+'" height="'+(Y(x.lo)-Y(x.hi))+'" fill="var(--accent-soft)"/><polyline points="'+pts+'" fill="none" stroke="'+col+'" stroke-width="1.6" vector-effect="non-scaling-stroke"/><circle cx="'+W+'" cy="'+Y(last)+'" r="3" fill="'+col+'"/></svg>';
+}
+function sensorPill(x,v){var s=sensState(x,v);return s==='ok'?pill('good','En rango'):pill('bad',s==='high'?'Sobre rango':'Bajo rango')}
+function tilesHTML(){
+  return SENS.map(function(x){
+    var h=SIM.hist[x.k],v=h[h.length-1];
+    return '<div class="tile"><div class="t"><span>'+esc(x.n)+'</span><span id="s-'+x.k+'-p">'+sensorPill(x,v)+'</span></div>'+
+      '<div class="val"><span id="s-'+x.k+'-v">'+fmtN(v,x.d)+'</span><small>'+x.u+'</small></div>'+
+      '<div id="s-'+x.k+'-g">'+spark(x)+'</div><div class="ref">Ref. de ejemplo '+x.lo+' a '+x.hi+' '+x.u+'</div></div>';
+  }).join('');
+}
+function alertsHTML(){
+  if(!SIM.alerts.length)return '<li class="muted">Sin alertas. Pruebe «Simular desvío» para ver cómo reaccionaría el sistema.</li>';
+  return SIM.alerts.map(function(a){return '<li><time>'+fmtHM(a.ts)+'</time><span>'+esc(a.text)+'</span></li>'}).join('');
+}
+function tick(){
+  if(SIM.paused)return;
+  var v=step();
+  SENS.forEach(function(x){
+    var st=sensState(x,v[x.k]),prev=SIM.out[x.k]||'ok';
+    if(st!=='ok'&&prev==='ok'){SIM.alerts.unshift({ts:Date.now(),text:x.n+' fuera de rango ('+fmtN(v[x.k],x.d)+' '+x.u+'). '+(st==='high'?x.high:x.low)});SIM.alerts=SIM.alerts.slice(0,6)}
+    SIM.out[x.k]=st;
+  });
+  if(UI.view!=='panel')return;
+  SENS.forEach(function(x){
+    var h=SIM.hist[x.k],val=h[h.length-1],e;
+    if((e=$('#s-'+x.k+'-v')))e.textContent=fmtN(val,x.d);
+    if((e=$('#s-'+x.k+'-p')))e.innerHTML=sensorPill(x,val);
+    if((e=$('#s-'+x.k+'-g')))e.innerHTML=spark(x);
+  });
+  var al=$('#proc-alerts');if(al)al.innerHTML=alertsHTML();
+}
+
+/* ---------- Vistas ---------- */
+function renderPanel(){
+  var ok=0,tot=0,i;
+  S.recs.forEach(function(r){var d=(Date.now()-r.ts)/86400000;if(d<=14){tot++;if(r.ok)ok++}});
+  var open=S.devs.filter(function(d){return d.estado==='abierta'}).sort(function(a,b){return a.ts-b.ts});
+  var closed=S.devs.filter(function(d){return d.estado==='cerrada'});
+  var avg=closed.length?closed.reduce(function(a,d){return a+(d.closeTs-d.ts)/60000},0)/closed.length:0;
+  var good=0;for(i=1;i<=5;i++)if(statusOf(i).k==='good')good++;
+  var kp=[
+    ['PCC al día hoy',good+' de 5',good===5?'Todos los controles de hoy conformes':'Faltan controles o hay desviaciones'],
+    ['Desviaciones abiertas',String(open.length),open.length?'La más antigua: '+ago(open[0].ts):'Sin desviaciones pendientes'],
+    ['Cumplimiento 14 días',tot?Math.round(ok/tot*100)+' %':'Sin datos',ok+' de '+tot+' controles conformes'],
+    ['Cierre promedio',closed.length?dur(avg):'Sin datos',closed.length+' desviaciones cerradas']
+  ].map(function(k){return '<div class="kpi"><div class="l">'+k[0]+'</div><div class="v">'+k[1]+'</div><div class="s">'+k[2]+'</div></div>'}).join('');
+  var cards='';
+  for(i=1;i<=5;i++){var p=PCCS[i],s=statusOf(i);
+    cards+='<div class="pcc-card"><div class="hd"><span class="mono tag">PCC '+i+'</span><span class="tag">'+p.tipo+'</span></div>'+
+      '<div class="nm">'+esc(p.name)+'</div>'+pill(s.k,s.label)+'<div class="meta">'+lastTxt(s)+'<br><span class="mono">'+p.reg+'</span></div>'+
+      '<button class="btn sm" data-act="registrar" data-pcc="'+i+'">Registrar control</button></div>';
+  }
+  var openList=open.length?'<ul class="dev-mini">'+open.slice(0,4).map(function(d){return '<li><div>'+pill('bad','PCC '+d.pcc)+' <span class="muted">'+ago(d.ts)+'</span></div><div>'+esc(d.desc)+'</div><div class="muted">Acción: '+esc(d.fix)+'</div></li>'}).join('')+'</ul>'+
+    '<div style="margin-top:12px"><button class="btn sm" data-act="goto" data-view="desviaciones">Gestionar desviaciones</button></div>':'<p class="empty">No hay desviaciones abiertas.</p>';
+  $('#v-panel').innerHTML='<div class="stack">'+
+    '<div class="kpis">'+kp+'</div>'+
+    '<div><h2 style="margin-bottom:10px">Estado de los 5 PCC</h2><div class="pills-row">'+cards+'</div></div>'+
+    '<div class="row2"><div class="card"><div class="card-h"><h2>Controles por día</h2><div class="legend"><span><i style="background:var(--good)"></i>Conformes</span><span><i style="background:var(--bad)"></i>Con desviación</span></div></div>'+chartHTML()+'</div>'+
+    '<div class="card"><div class="card-h"><h2>Desviaciones abiertas</h2></div>'+openList+'</div></div>'+
+    '<div class="card"><div class="card-h"><h2>Proceso en vivo <span class="tag">simulado</span></h2><div class="btns">'+
+      '<button class="btn sm" data-act="sim-tout">Simular desvío de T° de salida</button>'+
+      '<button class="btn sm" data-act="sim-clog">Simular obstrucción de ciclón</button>'+
+      '<button class="btn sm" data-act="sim-norm">Normalizar</button>'+
+      '<button class="btn sm" data-act="sim-pause">'+(SIM.paused?'Reanudar':'Pausar')+'</button></div></div>'+
+    '<p class="note">Estas variables no son PCC. Muestran cómo se verían las lecturas del secador una vez conectados los sensores o el PLC. Los rangos son de ejemplo y deben definirse con Inasec.</p>'+
+    '<div class="tiles">'+tilesHTML()+'</div>'+
+    '<div class="alerts"><h3>Alertas de proceso</h3><ul id="proc-alerts">'+alertsHTML()+'</ul></div></div></div>';
+}
+
+function seg(name,a,b,aLabel,bLabel){
+  return '<div class="seg"><label class="g"><input type="radio" name="'+name+'" value="'+a+'" required><span>'+aLabel+'</span></label><label class="b"><input type="radio" name="'+name+'" value="'+b+'"><span>'+bLabel+'</span></label></div>';
+}
+function renderRegistrar(){
+  var n=UI.pcc,p=PCCS[n],i,picks='';
+  for(i=1;i<=5;i++){var s=statusOf(i);picks+='<button class="pickb'+(i===n?' on':'')+'" data-act="pick" data-pcc="'+i+'" aria-pressed="'+(i===n)+'"><span class="mono">PCC '+i+'</span><span>'+PCCS[i].short+'</span><span class="dot '+s.k+'" title="'+esc(s.label)+'"></span></button>'}
+  var d=new Date(),ymd=String(d.getFullYear()).slice(2)+pad(d.getMonth()+1)+pad(d.getDate());
+  var f='<div class="grid2">'+
+    '<label class="f"><span>Lote u orden de producción</span><input type="text" id="f-lote" name="lote" value="L-'+ymd+'-01" required></label>'+
+    '<label class="f"><span>Cliente</span><select id="f-cliente" name="cliente">'+CLIENTES.map(function(c){return '<option>'+c+'</option>'}).join('')+'</select></label>'+
+    '<label class="f"><span>Responsable (jefe de turno)</span><input type="text" id="f-resp" name="resp" value="'+esc(S.resp||'')+'" required></label></div>';
+  (p.checks||[]).forEach(function(c){f+='<fieldset class="chk"><legend>'+esc(c[1])+'</legend>'+seg('c_'+c[0],'ok','no','Conforme','No conforme')+'</fieldset>'});
+  if(p.cuadre){
+    f+='<fieldset class="chk" style="display:block"><legend style="float:none;width:auto;margin-bottom:8px">Cuadre de material de envasado (entrada, salida, consumo)</legend><div class="grid2" style="margin-bottom:0">'+
+      '<label class="f"><span>Envases ingresados a la sala</span><input type="number" min="0" step="1" id="f-ing" name="ing" required></label>'+
+      '<label class="f"><span>Envases consumidos (envasados)</span><input type="number" min="0" step="1" id="f-con" name="con" required></label>'+
+      '<label class="f"><span>Envases retirados o devueltos</span><input type="number" min="0" step="1" id="f-ret" name="ret" required></label></div>'+
+      '<div class="cuadre" id="cuadre">Ingrese las tres cantidades para validar el cuadre.</div></fieldset>';
+  }
+  if(p.swabs){
+    p.swabs.forEach(function(s,j){f+='<fieldset class="chk"><legend>Tórula en: '+esc(s)+'</legend>'+seg('s_'+j,'neg','pos','Negativa','Positiva')+'</fieldset>'});
+    f+='<p class="note" style="margin-top:8px">Superficies de ejemplo. Deben definirse con Inasec según su plan de alérgenos.</p>';
+  }
+  if(p.conduct){
+    f+='<div class="chk" style="display:block"><div class="inline"><label class="f" style="max-width:240px"><span>Conductividad del agua de enjuague (µS/cm), opcional</span><input type="number" min="0" step="1" id="f-cond" name="cond"></label>'+
+      '<button type="button" class="btn" data-act="read-cond">Leer sensor (simulado)</button></div>'+
+      '<p class="note" style="margin:8px 0 0">Complemento propuesto al control por olor. Referencia de ejemplo: hasta '+COND_REF+' µS/cm. No es un límite crítico de Inasec.</p></div>';
+  }
+  $('#v-registrar').innerHTML='<div class="reg"><div class="picks" role="group" aria-label="Elegir PCC">'+picks+'</div>'+
+    '<div class="card"><div class="card-h"><h2>PCC '+n+' · '+esc(p.name)+'</h2><span class="tag">'+p.tipo+'</span></div>'+
+    '<dl class="info"><dt>Peligro</dt><dd>'+esc(p.hazard)+'</dd><dt>Límite crítico</dt><dd>'+esc(p.lcc)+'</dd><dt>Medida de control</dt><dd>'+esc(p.measure)+'</dd><dt>Registro</dt><dd><span class="mono">'+p.reg+'</span> · '+esc(p.regName)+'</dd><dt>Si hay desviación</dt><dd>'+esc(p.fix)+'</dd></dl>'+
+    '<form id="rf">'+f+'<div class="submit"><button class="btn primary" type="submit">Guardar registro</button><span class="muted">Se guarda con fecha y hora actual.</span></div></form></div></div>';
+}
+
+function renderDesviaciones(){
+  var fl=UI.devFilter;
+  var list=S.devs.filter(function(d){return fl==='todas'||d.estado===(fl==='abierta'?'abierta':'cerrada')}).sort(function(a,b){return b.ts-a.ts});
+  var tabs='<div class="seg" role="group" aria-label="Filtrar">'+[['abierta','Abiertas'],['cerrada','Cerradas'],['todas','Todas']].map(function(x){return '<label class="g"><input type="radio" name="devf" value="'+x[0]+'"'+(fl===x[0]?' checked':'')+'><span>'+x[1]+'</span></label>'}).join('')+'</div>';
+  var body=list.length?list.map(function(d){
+    var p=PCCS[d.pcc],rec=S.recs.filter(function(r){return r.id===d.recId})[0];
+    var h='<div class="dev"><div class="hd">'+pill(d.estado==='abierta'?'bad':'good',d.estado==='abierta'?'Abierta':'Cerrada')+'<strong>PCC '+d.pcc+' · '+esc(p.name)+'</strong><span class="muted">'+fmtDT(d.ts)+(rec?' · Lote '+esc(rec.lote):'')+'</span></div>'+
+      '<div>'+esc(d.desc)+'</div><div class="fix"><strong>Acción correctiva definida:</strong> '+esc(d.fix)+'</div>';
+    if(d.estado==='abierta'){
+      h+='<div class="close"><label class="f"><span>Qué se hizo para corregir</span><textarea id="note-'+d.id+'" placeholder="Describa la acción realizada"></textarea></label><div class="btns"><button class="btn primary sm" data-act="close-dev" data-id="'+d.id+'">Cerrar desviación</button>'+(p.relavar?'<button class="btn sm" data-act="registrar" data-pcc="'+d.pcc+'">Registrar nuevo control</button>':'')+'</div></div>';
+    }else h+='<div class="muted">Cerrada '+fmtDT(d.closeTs)+' (tras '+dur((d.closeTs-d.ts)/60000)+'). '+esc(d.closeNote)+'</div>';
+    return h+'</div>';
+  }).join(''):'<p class="empty">No hay desviaciones en esta vista.</p>';
+  $('#v-desviaciones').innerHTML='<div class="stack"><div class="card-h" style="margin:0"><h2>Desviaciones y acciones correctivas</h2>'+tabs+'</div><div class="devs">'+body+'</div></div>';
+}
+
+function filteredRecs(){
+  return S.recs.filter(function(r){
+    if(UI.hFilterPcc&&String(r.pcc)!==UI.hFilterPcc)return false;
+    if(UI.hFilterRes==='ok'&&!r.ok)return false;
+    if(UI.hFilterRes==='bad'&&r.ok)return false;
+    return true;
+  }).sort(function(a,b){return b.ts-a.ts});
+}
+function renderHistorial(){
+  var rs=filteredRecs();
+  var rows=rs.slice(0,200).map(function(r){
+    return '<tr><td class="nw">'+fmtDT(r.ts)+'</td><td class="nw mono">PCC '+r.pcc+'</td><td class="mono nw">'+esc(r.lote)+'</td><td>'+esc(r.cliente)+'</td><td>'+esc(r.resp)+'</td><td>'+(r.ok?pill('good','Conforme'):pill('bad','Desviación'))+'</td><td>'+esc((r.ok?r.detail:r.fails).join(' · '))+'</td></tr>';
+  }).join('');
+  $('#v-historial').innerHTML='<div class="stack"><div class="card-h" style="margin:0"><h2>Historial y trazabilidad</h2><span class="muted">'+rs.length+' registros</span></div>'+
+    '<div class="filters"><label class="f"><span>PCC</span><select id="h-pcc"><option value="">Todos</option>'+[1,2,3,4,5].map(function(i){return '<option value="'+i+'"'+(UI.hFilterPcc===String(i)?' selected':'')+'>PCC '+i+' · '+PCCS[i].short+'</option>'}).join('')+'</select></label>'+
+    '<label class="f"><span>Resultado</span><select id="h-res"><option value="">Todos</option><option value="ok"'+(UI.hFilterRes==='ok'?' selected':'')+'>Conformes</option><option value="bad"'+(UI.hFilterRes==='bad'?' selected':'')+'>Con desviación</option></select></label>'+
+    '<button class="btn" data-act="copy-csv">Copiar como CSV</button></div>'+
+    '<div class="tbl-wrap"><table><thead><tr><th>Fecha</th><th>PCC</th><th>Lote</th><th>Cliente</th><th>Responsable</th><th>Resultado</th><th>Detalle</th></tr></thead><tbody>'+(rows||'<tr><td colspan="7" class="empty">Sin registros para este filtro.</td></tr>')+'</tbody></table></div></div>';
+}
+
+/* ---------- Navegación ---------- */
+var VIEWS=['panel','registrar','desviaciones','historial'];
+function viewFromHash(){var h=(location.hash||'').replace('#','');return VIEWS.indexOf(h)>-1?h:'panel'}
+function render(){
+  VIEWS.forEach(function(v){
+    var on=v===UI.view;$('#v-'+v).hidden=!on;$('#t-'+v).setAttribute('aria-selected',on);
+  });
+  var openN=S.devs.filter(function(d){return d.estado==='abierta'}).length,b=$('#b-dev');b.hidden=!openN;b.textContent=openN;
+  ({panel:renderPanel,registrar:renderRegistrar,desviaciones:renderDesviaciones,historial:renderHistorial})[UI.view]();
+}
+function show(v){UI.view=v;try{if(location.hash!=='#'+v)location.hash=v}catch(e){}render()}
+
+/* ---------- Acciones ---------- */
+function submitForm(form){
+  var n=UI.pcc,p=PCCS[n],fd=new FormData(form),fails=[],detail=[];
+  var lote=String(fd.get('lote')||'').trim(),cliente=fd.get('cliente'),resp=String(fd.get('resp')||'').trim();
+  (p.checks||[]).forEach(function(c){if(fd.get('c_'+c[0])==='no')fails.push(c[1]+': no conforme');else detail.push(c[2])});
+  if(p.cuadre){
+    var ing=+fd.get('ing'),con=+fd.get('con'),ret=+fd.get('ret'),diff=ing-con-ret;
+    if(diff!==0)fails.push('Cuadre de envases no coincide: ingresaron '+ing+', consumidos '+con+', retirados '+ret+' (diferencia '+(diff>0?'+':'')+diff+')');
+    else detail.push('Cuadre de envases: '+ing+' = '+con+' + '+ret);
+  }
+  if(p.swabs){var neg=0;p.swabs.forEach(function(s,j){if(fd.get('s_'+j)==='pos')fails.push('Tórula positiva a alérgeno: '+s);else neg++});if(neg)detail.push('Tórulas negativas: '+neg+' de '+p.swabs.length)}
+  if(p.conduct){var c=fd.get('cond');if(c!==''&&c!=null)detail.push('Conductividad de enjuague '+c+' µS/cm'+(+c>COND_REF?' (sobre la referencia de ejemplo)':''))}
+  var rid=S.recs.reduce(function(a,r){return Math.max(a,r.id)},0)+1,did=S.devs.reduce(function(a,d){return Math.max(a,d.id)},0)+1,ts=Date.now();
+  var rec={id:rid,ts:ts,pcc:n,lote:lote,cliente:cliente,resp:resp,ok:!fails.length,fails:fails,detail:detail,devId:null};
+  if(fails.length){S.devs.push({id:did,pcc:n,ts:ts,recId:rid,desc:fails.join(' · '),fix:p.fix,estado:'abierta',closeTs:null,closeNote:''});rec.devId=did}
+  S.recs.push(rec);S.resp=resp;save();render();
+  if(fails.length)toast('Desviación abierta en PCC '+n+'. Acción correctiva: '+p.fix,6000);else toast('Registro guardado: PCC '+n+' conforme');
+}
+function cuadreUpdate(){
+  var a=$('#f-ing'),b=$('#f-con'),c=$('#f-ret'),o=$('#cuadre');if(!a||!o)return;
+  if(a.value===''||b.value===''||c.value===''){o.className='cuadre';o.textContent='Ingrese las tres cantidades para validar el cuadre.';return}
+  var d=+a.value-+b.value-+c.value;
+  if(d===0){o.className='cuadre ok';o.textContent='Cuadra: '+a.value+' = '+b.value+' + '+c.value}
+  else{o.className='cuadre no';o.textContent='No cuadra: diferencia de '+(d>0?'+':'')+d+' envases. Se abrirá una desviación.'}
+}
+function csv(){
+  var q=function(s){return '"'+String(s).replace(/"/g,'""')+'"'};
+  var head=['fecha','pcc','lote','cliente','responsable','resultado','detalle'].join(',');
+  return [head].concat(filteredRecs().map(function(r){return [new Date(r.ts).toISOString(),r.pcc,q(r.lote),q(r.cliente),q(r.resp),r.ok?'conforme':'desviacion',q((r.ok?r.detail:r.fails).join(' | '))].join(',')})).join('\n');
+}
+function copyText(txt){
+  function fb(){try{var ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();var ok=document.execCommand('copy');document.body.removeChild(ta);toast(ok?'CSV copiado':'No se pudo copiar')}catch(e){toast('No se pudo copiar')}}
+  try{navigator.clipboard.writeText(txt).then(function(){toast('CSV copiado')},fb)}catch(e){fb()}
+}
+
+document.addEventListener('click',function(e){
+  var el=e.target.closest('[data-act]');if(!el)return;
+  var a=el.getAttribute('data-act');
+  if(a==='goto')show(el.getAttribute('data-view'));
+  else if(a==='registrar'){UI.pcc=+el.getAttribute('data-pcc');show('registrar')}
+  else if(a==='pick'){UI.pcc=+el.getAttribute('data-pcc');render()}
+  else if(a==='read-cond'){var v=Math.random()<0.2?160+Math.floor(Math.random()*60):45+Math.floor(Math.random()*70);$('#f-cond').value=v;toast('Lectura simulada: '+v+' µS/cm')}
+  else if(a==='close-dev'){
+    var id=+el.getAttribute('data-id'),note=($('#note-'+id).value||'').trim();
+    if(!note){toast('Describa la acción realizada antes de cerrar');$('#note-'+id).focus();return}
+    var d=S.devs.filter(function(x){return x.id===id})[0];d.estado='cerrada';d.closeTs=Date.now();d.closeNote=note;save();render();toast('Desviación cerrada');
+  }
+  else if(a==='copy-csv')copyText(csv());
+  else if(a==='sim-tout'){SIM.target=9;toast('Simulando desvío de T° de salida');}
+  else if(a==='sim-clog'){SIM.clog=true;toast('Simulando obstrucción de ciclón');}
+  else if(a==='sim-norm'){SIM.target=0;SIM.clog=false;toast('Proceso normalizándose')}
+  else if(a==='sim-pause'){SIM.paused=!SIM.paused;el.textContent=SIM.paused?'Reanudar':'Pausar'}
+  else if(a==='reset'){
+    if(el.getAttribute('data-arm')){S=seed();save();el.removeAttribute('data-arm');el.textContent='Restablecer datos de ejemplo';render();toast('Datos de ejemplo restablecidos')}
+    else{el.setAttribute('data-arm','1');el.textContent='Confirmar restablecer';setTimeout(function(){el.removeAttribute('data-arm');el.textContent='Restablecer datos de ejemplo'},4000)}
+  }
+});
+document.addEventListener('submit',function(e){if(e.target.id==='rf'){e.preventDefault();submitForm(e.target)}});
+document.addEventListener('input',function(e){if(/^f-(ing|con|ret)$/.test(e.target.id))cuadreUpdate()});
+document.addEventListener('change',function(e){
+  var t=e.target;
+  if(t.name==='devf'){UI.devFilter=t.value;render()}
+  else if(t.id==='h-pcc'){UI.hFilterPcc=t.value;render()}
+  else if(t.id==='h-res'){UI.hFilterRes=t.value;render()}
+});
+window.addEventListener('hashchange',function(){var v=viewFromHash();if(v!==UI.view){UI.view=v;render()}});
+
+/* ---------- Arranque ---------- */
+function clock(){$('#clock').textContent=new Date().toLocaleString('es-CL',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}
+for(var w=0;w<60;w++)step();
+save();clock();setInterval(clock,30000);
+UI.view=viewFromHash();render();
+setInterval(tick,1500);
+})();
+</script>
+
+</body></html>
